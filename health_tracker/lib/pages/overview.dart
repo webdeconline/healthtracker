@@ -4,7 +4,7 @@ import '../model/healthdata.dart';
 import '../model/ai_tips.dart';
 import '../services/deepseek_service.dart';
 
-// Overview page met AI health tips
+//----------Overview page met AI health tips----------//
 class OverviewPage extends StatefulWidget {
   const OverviewPage({super.key});
 
@@ -12,24 +12,25 @@ class OverviewPage extends StatefulWidget {
   State<OverviewPage> createState() => _OverviewPageState();
 }
 
-// State class voor OverviewPage
+//----------State class voor OverviewPage----------//
 class _OverviewPageState extends State<OverviewPage> {
-  // Kleuren (geen theme file)
+  //de kleuren voor de pagina
   static const Color kBg = Color(0xFFF6F7FB);
   static const Color kPrimary = Color(0xFF3B82F6);
 
-  // AI
+  //de service om AI tips te genereren
   final _ai = DeepSeekService();
   AiTips? _aiTips;
   bool _loadingTips = false;
   String? _tipsError;
 
-  // om niet constant AI te callen bij elke rebuild
+  //om niet constant AI te callen bij elke rebuild
   String _lastWeight = '';
   String _lastHeart = '';
   String _lastWater = '';
   String _lastSleep = '';
 
+  //checkt of er veranderingen zijn in de health data en laadt indien nodig nieuwe AI tips
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -59,12 +60,13 @@ class _OverviewPageState extends State<OverviewPage> {
     }
   }
 
+  //functie om waterinname te bewerken via een dialog
   Future<void> _editWaterIntake(
     BuildContext context,
     String currentWater,
   ) async {
     final controller = TextEditingController(text: currentWater);
-
+    //dialog tonen met een textfield om waterinname aan te passen
     final result = await showDialog<String>(
       context: context,
       builder: (context) {
@@ -89,21 +91,21 @@ class _OverviewPageState extends State<OverviewPage> {
         );
       },
     );
-
+    //result verwerken en waterinname updatenin de health data
     if (result == null) return;
     final parsed = double.tryParse(result.replaceAll(',', '.'));
     if (parsed == null) return;
-
     if (!mounted) return;
     context.read<HealthData>().updateWaterIntake(parsed.toStringAsFixed(1));
   }
 
+  //functie om slaapuren te bewerken via een dialog
   Future<void> _editSleepHours(
     BuildContext context,
     String currentSleep,
   ) async {
     final controller = TextEditingController(text: currentSleep);
-
+    //dialog tonen met een textfield om slaapuren aan te passen
     final result = await showDialog<String>(
       context: context,
       builder: (context) {
@@ -128,15 +130,15 @@ class _OverviewPageState extends State<OverviewPage> {
         );
       },
     );
-
+    //result verwerken en slaapuren updaten in de health data
     if (result == null) return;
     final parsed = double.tryParse(result.replaceAll(',', '.'));
     if (parsed == null) return;
-
     if (!mounted) return;
     context.read<HealthData>().updateSleepHours(parsed.toStringAsFixed(1));
   }
 
+  //functie om AI tips te laden op basis van de huidige health data
   Future<void> _loadAiTips() async {
     if (_loadingTips) return;
 
@@ -144,7 +146,7 @@ class _OverviewPageState extends State<OverviewPage> {
       _loadingTips = true;
       _tipsError = null;
     });
-
+    //AI tips genereren via de service en updaten in de state
     try {
       final health = context.read<HealthData>();
 
@@ -157,7 +159,7 @@ class _OverviewPageState extends State<OverviewPage> {
         calorieIntake: health.calorieIntake,
         bmi: health.bmi == 0 ? "0" : health.bmi.toStringAsFixed(1),
       );
-
+      //checken of de widget nog steeds in de widget tree zit voordat we de state updaten
       if (!mounted) return;
       setState(() => _aiTips = tips);
     } catch (e) {
@@ -169,15 +171,15 @@ class _OverviewPageState extends State<OverviewPage> {
     }
   }
 
+  //build methode die de UI van de overview pagina opbouwt, inclusief de metric kaarten en AI tips sectie met refresh functionaliteit
   @override
   Widget build(BuildContext context) {
     final health = context.watch<HealthData>();
-
     final currentWeight = health.weight;
     final currentHeartRate = health.heartRate;
     final currentWater = health.waterIntake;
     final currentSleep = health.sleepHours;
-
+    //UI opbouwen met een Scaffold, AppBar, en een body die een RefreshIndicator bevat voor het verversen van AI tips. De body toont de health details in kaarten en de AI tips in een aparte sectie.
     return Scaffold(
       backgroundColor: kBg,
       appBar: AppBar(
@@ -209,7 +211,8 @@ class _OverviewPageState extends State<OverviewPage> {
                 ),
                 const SizedBox(height: 18),
 
-                //HIER ZIJN DE KAARTEN DIE DE GEGEVENS TONEN
+                //---HIER ZIJN DE KAARTEN DIE DE GEGEVENS TONEN---//
+                //hartslag en gewicht kaarten
                 Row(
                   children: [
                     Expanded(
@@ -234,6 +237,7 @@ class _OverviewPageState extends State<OverviewPage> {
                   ],
                 ),
                 const SizedBox(height: 12),
+                //waterinname en slaap kaarten met edit functionaliteit
                 Row(
                   children: [
                     Expanded(
@@ -263,9 +267,8 @@ class _OverviewPageState extends State<OverviewPage> {
                     ),
                   ],
                 ),
-
                 const SizedBox(height: 18),
-
+                //AI tips sectie met een titel, een laadindicator tijdens het laden van tips, een foutmelding als er iets misgaat, en de getoonde tips in aparte kaarten
                 Row(
                   children: [
                     const Text(
@@ -297,7 +300,7 @@ class _OverviewPageState extends State<OverviewPage> {
                     ),
                   ],
                 ),
-
+                //foutmelding tonen als er een fout is bij het laden van tips
                 if (_tipsError != null) ...[
                   const SizedBox(height: 8),
                   Container(
@@ -324,7 +327,7 @@ class _OverviewPageState extends State<OverviewPage> {
                     ),
                   ),
                 ],
-
+                //AI tips tonen in kaarten, of een boodschap als er nog geen tips zijn
                 const SizedBox(height: 10),
 
                 Container(
@@ -341,6 +344,7 @@ class _OverviewPageState extends State<OverviewPage> {
                       ),
                     ],
                   ),
+                  //als er nog geen tips zijn, een boodschap tonen. Anders de tips in aparte kaarten tonen
                   child: _aiTips == null
                       ? const TipTile(
                           title: 'AI tips',
@@ -379,7 +383,7 @@ class _OverviewPageState extends State<OverviewPage> {
   }
 }
 
-// ✅ Kaart widget voor metrics (Home-style)
+//----------Kaart widget voor metrics (Home-style)----------//
 class MetricCard extends StatelessWidget {
   final String title;
   final String value;
@@ -456,7 +460,7 @@ class MetricCard extends StatelessWidget {
   }
 }
 
-// Widget voor individuele AI tip
+//----------Widget voor individuele AI tip----------//
 class TipTile extends StatelessWidget {
   final String title;
   final String subtitle;
