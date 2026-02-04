@@ -10,11 +10,15 @@ class BottomNavBar extends StatefulWidget {
   State<BottomNavBar> createState() => _BottomNavBarState();
 }
 
+//hieronder komt de state class van de bottom nav bar
 class _BottomNavBarState extends State<BottomNavBar> {
-  int _currentIndex = 0;
+  int _currentIndex = 1; // Home als start
 
-  // Remove const because OverviewPage will read provider dynamically
   late final List<Widget> _pages;
+
+  // ✅ 1 accentkleur (professioneel)
+  static const Color kPrimary = Color(0xFF3B82F6); // blue
+  static const Color kNavBg = Colors.white;
 
   @override
   void initState() {
@@ -26,23 +30,33 @@ class _BottomNavBarState extends State<BottomNavBar> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: IndexedStack(index: _currentIndex, children: _pages),
-      bottomNavigationBar: BottomNavigationBar(
-        type: BottomNavigationBarType.fixed,
-        backgroundColor: const Color.fromARGB(255, 238, 150, 16),
-        currentIndex: _currentIndex,
-        onTap: (index) {
-          setState(() {
-            _currentIndex = index;
-          });
-        },
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.monitor_heart),
-            label: 'Activity',
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          color: kNavBg,
+          border: Border(
+            top: BorderSide(color: Colors.black.withOpacity(0.06)),
           ),
-          BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
-          BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Overview'),
-        ],
+        ),
+        child: BottomNavigationBar(
+          type: BottomNavigationBarType.fixed,
+          backgroundColor: kNavBg,
+          elevation: 0,
+          currentIndex: _currentIndex,
+          selectedItemColor: kPrimary,
+          unselectedItemColor: const Color(0xFF94A3B8),
+          onTap: (index) => setState(() => _currentIndex = index),
+          items: const [
+            BottomNavigationBarItem(
+              icon: Icon(Icons.monitor_heart),
+              label: 'Activity',
+            ),
+            BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.person),
+              label: 'Overview',
+            ),
+          ],
+        ),
       ),
     );
   }

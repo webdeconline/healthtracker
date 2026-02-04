@@ -1,7 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
-//de classe die een activiteit voorstelt en welke informati nodig is
 class ActivityItem {
   final IconData icon;
   final String title;
@@ -9,7 +8,6 @@ class ActivityItem {
   final String date;
   final String calories;
 
-  // info voor de this month sectie
   final int minutes;
   final double km;
   final int cal;
@@ -20,14 +18,12 @@ class ActivityItem {
     required this.info,
     required this.date,
     required this.calories,
-
     required this.minutes,
     required this.km,
     required this.cal,
   });
 }
 
-//zorgt voor de functionaliteit van de activity pagina
 class ActivityPage extends StatefulWidget {
   const ActivityPage({super.key});
 
@@ -35,10 +31,11 @@ class ActivityPage extends StatefulWidget {
   State<ActivityPage> createState() => _ActivityPageState();
 }
 
-//zorgt voor de layout van de activity pagina
 class _ActivityPageState extends State<ActivityPage> {
+  static const Color kBg = Color(0xFFF6F7FB);
+  static const Color kPrimary = Color(0xFF3B82F6);
+
   final List<ActivityItem> recentActivities = [
-    //de voorbeelde activiteiten die al in de lijst staan als voorbeeld
     ActivityItem(
       icon: Icons.directions_run,
       title: 'Morning run',
@@ -70,17 +67,13 @@ class _ActivityPageState extends State<ActivityPage> {
       cal: 420,
     ),
   ];
-  //------------------------------------------------------------------------------------------------------------------
 
-  //----------------NIEUWE ACTIVITEIT TOEVOEGEN----------------//
-  //dit zorgt ervoor dat je een nieuwe activiteit kan toevoegen
   void _addActivity(IconData icon, String typeName) async {
     final titleC = TextEditingController(text: typeName);
     final timeC = TextEditingController();
     final kmC = TextEditingController();
     final calC = TextEditingController();
 
-    //hier is de dialoog die verschijnt wanneer je een nieuwe activiteit naar keuze toevoegt
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
@@ -95,7 +88,9 @@ class _ActivityPageState extends State<ActivityPage> {
             ),
             TextField(
               controller: kmC,
-              keyboardType: TextInputType.number,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               decoration: const InputDecoration(labelText: 'Distance (km)'),
             ),
             TextField(
@@ -105,27 +100,26 @@ class _ActivityPageState extends State<ActivityPage> {
             ),
           ],
         ),
-        //dit zijn de knoppen die we gebruiken in vul in pagina
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
             child: const Text('Cancel'),
           ),
           ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: kPrimary),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Save'),
+            child: const Text('Save', style: TextStyle(color: Colors.white)),
           ),
         ],
       ),
     );
-    //als er op ok wordt gedrukt dan word de nieuwe activiteit toegevoegd aan de lijst
+
     if (ok != true) return;
 
     final minutes = int.tryParse(timeC.text.trim()) ?? 0;
-    final km = double.tryParse(kmC.text.trim()) ?? 0.0;
+    final km = double.tryParse(kmC.text.trim().replaceAll(',', '.')) ?? 0.0;
     final cal = int.tryParse(calC.text.trim()) ?? 0;
 
-    //hier word de info berekend en toegevoegd aan de lijst
     setState(() {
       recentActivities.insert(
         0,
@@ -143,12 +137,8 @@ class _ActivityPageState extends State<ActivityPage> {
     });
   }
 
-  //------------------------------------------------------------------------------------------------------------------
-  //----------------OPBOUW PAGINA----------------//
-  //hier bewerk je de layout van de activity pagina
   @override
   Widget build(BuildContext context) {
-    //de lijst met maximaal 3 recente activiteiten die worden getoond
     final shownActivities = recentActivities.take(3).toList();
     final workouts = recentActivities.length;
     final totalMin = recentActivities.fold(0, (s, a) => s + a.minutes);
@@ -156,15 +146,21 @@ class _ActivityPageState extends State<ActivityPage> {
     final totalCal = recentActivities.fold(0, (s, a) => s + a.cal);
     final hours = (totalMin / 60).toStringAsFixed(1);
 
-    //hier begint de pagina layout
     return Scaffold(
-      appBar: AppBar(title: const Text('Activity')),
+      backgroundColor: kBg,
+      appBar: AppBar(
+        backgroundColor: kBg,
+        elevation: 0,
+        title: const Text(
+          'Activity',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
+      ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            //wat er zichbaar is bovenaan de pagina als standard info
             GridView.count(
               crossAxisCount: 2,
               crossAxisSpacing: 16,
@@ -195,8 +191,6 @@ class _ActivityPageState extends State<ActivityPage> {
               ],
             ),
 
-            //----------RECENT ACTIVITIES----------//
-            //wat er zichbaar is midden van  de pagina
             const SizedBox(height: 24),
             const Text(
               'Recent Activities',
@@ -204,22 +198,31 @@ class _ActivityPageState extends State<ActivityPage> {
             ),
             const SizedBox(height: 10),
 
-            //hier toon je maximaal 3 recente activiteiten
             Container(
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.black12),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Colors.black.withOpacity(0.06)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.04),
+                    blurRadius: 14,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
               ),
               child: Column(
                 children: List.generate(
                   shownActivities.isEmpty ? 0 : shownActivities.length * 2 - 1,
                   (i) {
-                    if (i.isOdd) return const Divider(height: 1);
+                    if (i.isOdd)
+                      return Divider(
+                        height: 1,
+                        color: Colors.black.withOpacity(0.06),
+                      );
                     final index = i ~/ 2;
                     final a = shownActivities[index];
 
-                    //de info die bij elke recente activiteit hoort
                     return ActivityListItem(
                       icon: a.icon,
                       title: a.title,
@@ -227,9 +230,7 @@ class _ActivityPageState extends State<ActivityPage> {
                       date: a.date,
                       calories: a.calories,
                       onDelete: () {
-                        setState(() {
-                          recentActivities.remove(a);
-                        });
+                        setState(() => recentActivities.remove(a));
                       },
                     );
                   },
@@ -237,40 +238,39 @@ class _ActivityPageState extends State<ActivityPage> {
               ),
             ),
 
-            //wat er zichbaar is in de THIS MONTH sectie onderaan de pagina
             const SizedBox(height: 24),
             const Text(
               'This Month',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 12),
+
             GridView.count(
               crossAxisCount: 2,
               crossAxisSpacing: 16,
               mainAxisSpacing: 16,
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              //standard waarden voor de maandstatistieken
               children: [
                 MonthStatCard(
                   value: '$workouts',
                   label: 'Workouts',
-                  color: Colors.lightBlueAccent,
+                  color: const Color(0xFFEFF6FF),
                 ),
                 MonthStatCard(
                   value: '$hours hrs',
                   label: 'Active Time',
-                  color: Colors.lightGreenAccent,
+                  color: const Color(0xFFF0FDF4),
                 ),
                 MonthStatCard(
                   value: '${totalKm.toStringAsFixed(1)} km',
                   label: 'Distance',
-                  color: CupertinoColors.systemBrown,
+                  color: const Color(0xFFFFF7ED),
                 ),
                 MonthStatCard(
                   value: '$totalCal',
                   label: 'Burned',
-                  color: CupertinoColors.systemYellow,
+                  color: const Color(0xFFFFF1F2),
                 ),
               ],
             ),
@@ -280,9 +280,7 @@ class _ActivityPageState extends State<ActivityPage> {
     );
   }
 }
-//------------------------------------------------------------------------------------------------------------------
 
-//----------------WIDGETS VOOR DE HELE ACTIVITY PAGINA----------------//
 class ActivityTypeCard extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -295,23 +293,33 @@ class ActivityTypeCard extends StatelessWidget {
     required this.onTap,
   });
 
-  //hier wordt de layout van elke type beschikbare activiteit kaart opgebouwd
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: const Color(0xFFE5E5E5),
-      borderRadius: BorderRadius.circular(14),
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: SizedBox(
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.black.withOpacity(0.06)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.04),
+                blurRadius: 14,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
           height: 120,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 44),
+              Icon(icon, size: 44, color: const Color(0xFF0F172A)),
               const SizedBox(height: 8),
-              Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+              Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
             ],
           ),
         ),
@@ -320,10 +328,6 @@ class ActivityTypeCard extends StatelessWidget {
   }
 }
 
-//------------------------------------------------------------------------------------------------------------------
-
-//-----------RECENTE ACTIVITEIT ITEM WIDGET-----------//
-//hier wordt de layout van elk item in de recente activiteiten lijst opgebouwd van wat er in de lijst staat
 class ActivityListItem extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -342,49 +346,53 @@ class ActivityListItem extends StatelessWidget {
     required this.onDelete,
   });
 
-  //-----------RECENTE ACTIVITEIT WIDGET-----------//
-  //hier wordt de layout van elke recente activiteit opgebouwd
   @override
   Widget build(BuildContext context) {
     return ListTile(
       leading: CircleAvatar(
-        backgroundColor: const Color(0xFFF2F2F2),
-        child: Icon(icon),
+        backgroundColor: const Color(0xFFF1F5F9),
+        child: Icon(icon, color: const Color(0xFF0F172A)),
       ),
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(info, style: const TextStyle(fontSize: 12)),
-          Text(date, style: const TextStyle(fontSize: 11)),
+          Text(
+            info,
+            style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+          ),
+          Text(
+            date,
+            style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+          ),
         ],
       ),
-      //hier is de delete knop en de calorieën info
       trailing: SizedBox(
-        width: 60,
+        width: 70,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
           children: [
-            InkWell(onTap: onDelete, child: const Icon(Icons.close, size: 18)),
+            InkWell(
+              onTap: onDelete,
+              child: const Icon(
+                Icons.close,
+                size: 18,
+                color: Color(0xFF64748B),
+              ),
+            ),
             const SizedBox(height: 4),
             Text(
               calories,
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
             ),
           ],
         ),
       ),
-
       isThreeLine: true,
     );
   }
 }
 
-//------------------------------------------------------------------------------------------------------------------
-
-//-----------MAANDSTATISTIEKEN WIDGET-----------//
-//hier wordt de layout van elke maandstatistiek opgebouwd
 class MonthStatCard extends StatelessWidget {
   final String value;
   final String label;
@@ -397,24 +405,24 @@ class MonthStatCard extends StatelessWidget {
     required this.color,
   });
 
-  //dit is de info die in elke maandstatistiek kaartje komt te staan en over de info ervan
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: color,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.black.withOpacity(0.06)),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Text(
             value,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 6),
-          Text(label, style: const TextStyle(color: Colors.black54)),
+          Text(label, style: const TextStyle(color: Color(0xFF64748B))),
         ],
       ),
     );

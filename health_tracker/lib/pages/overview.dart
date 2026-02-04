@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../model/healthdata.dart';
+import '../model/ai_tips.dart';
+import '../services/deepseek_service.dart';
 
+// Overview page met AI health tips
 class OverviewPage extends StatefulWidget {
   const OverviewPage({super.key});
 
@@ -9,19 +12,57 @@ class OverviewPage extends StatefulWidget {
   State<OverviewPage> createState() => _OverviewPageState();
 }
 
+// State class voor OverviewPage
 class _OverviewPageState extends State<OverviewPage> {
+  // Kleuren (geen theme file)
+  static const Color kBg = Color(0xFFF6F7FB);
+  static const Color kPrimary = Color(0xFF3B82F6);
 
-  int _tabIndex = 0;
-  final _tabs = const ['Weight', 'Heart', 'Calories', 'Sleep'];
+  // AI
+  final _ai = DeepSeekService();
+  AiTips? _aiTips;
+  bool _loadingTips = false;
+  String? _tipsError;
 
-  // dit moet dynamisch worden
-  //voorlopig vaste waardes
-  double weightKg = 50.5;
-  double waterL = 1.5;
-  double sleepHours = 7.5;
+  // om niet constant AI te callen bij elke rebuild
+  String _lastWeight = '';
+  String _lastHeart = '';
+  String _lastWater = '';
+  String _lastSleep = '';
 
-  //functie voor water in namen
-  void _editWaterIntake(BuildContext context, String currentWater) async {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+
+    final health = context.watch<HealthData>();
+
+    final w = health.weight;
+    final h = health.heartRate;
+    final wa = health.waterIntake;
+    final s = health.sleepHours;
+
+    final changed =
+        w != _lastWeight ||
+        h != _lastHeart ||
+        wa != _lastWater ||
+        s != _lastSleep;
+
+    if (changed) {
+      _lastWeight = w;
+      _lastHeart = h;
+      _lastWater = wa;
+      _lastSleep = s;
+
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _loadAiTips();
+      });
+    }
+  }
+
+  Future<void> _editWaterIntake(
+    BuildContext context,
+    String currentWater,
+  ) async {
     final controller = TextEditingController(text: currentWater);
 
     final result = await showDialog<String>(
@@ -31,7 +72,7 @@ class _OverviewPageState extends State<OverviewPage> {
           title: const Text('Edit water intake'),
           content: TextField(
             controller: controller,
-            keyboardType: TextInputType.numberWithOptions(decimal: true),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: const InputDecoration(suffixText: 'L'),
           ),
           actions: [
@@ -40,23 +81,27 @@ class _OverviewPageState extends State<OverviewPage> {
               child: const Text('Cancel'),
             ),
             ElevatedButton(
-              onPressed: () {
-                Navigator.pop(context, controller.text);
-              },
-              child: const Text('Save'),
+              style: ElevatedButton.styleFrom(backgroundColor: kPrimary),
+              onPressed: () => Navigator.pop(context, controller.text),
+              child: const Text('Save', style: TextStyle(color: Colors.white)),
             ),
           ],
         );
       },
     );
 
-    if (result != null && result.isNotEmpty) {
-      if (!mounted) return; // weet ni precies wat dit doet
-      context.read<HealthData>().updateWaterIntake(result);
-    }
+    if (result == null) return;
+    final parsed = double.tryParse(result.replaceAll(',', '.'));
+    if (parsed == null) return;
+
+    if (!mounted) return;
+    context.read<HealthData>().updateWaterIntake(parsed.toStringAsFixed(1));
   }
 
-  void _editSleepHours(BuildContext context, String currentSleep) async {
+  Future<void> _editSleepHours(
+    BuildContext context,
+    String currentSleep,
+  ) async {
     final controller = TextEditingController(text: currentSleep);
 
     final result = await showDialog<String>(
@@ -66,7 +111,7 @@ class _OverviewPageState extends State<OverviewPage> {
           title: const Text('Edit sleep'),
           content: TextField(
             controller: controller,
-            keyboardType: TextInputType.numberWithOptions(decimal: true),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: const InputDecoration(suffixText: 'h'),
           ),
           actions: [
@@ -75,207 +120,258 @@ class _OverviewPageState extends State<OverviewPage> {
               child: const Text('Cancel'),
             ),
             ElevatedButton(
-              onPressed: () {
-                Navigator.pop(context, controller.text);
-              },
-              child: const Text('Save'),
+              style: ElevatedButton.styleFrom(backgroundColor: kPrimary),
+              onPressed: () => Navigator.pop(context, controller.text),
+              child: const Text('Save', style: TextStyle(color: Colors.white)),
             ),
           ],
         );
       },
     );
 
-    if (result != null && result.isNotEmpty) {
-      if (!mounted) return;// dkd
-      context.read<HealthData>().updateSleepHours(result);
+    if (result == null) return;
+    final parsed = double.tryParse(result.replaceAll(',', '.'));
+    if (parsed == null) return;
+
+    if (!mounted) return;
+    context.read<HealthData>().updateSleepHours(parsed.toStringAsFixed(1));
+  }
+
+  Future<void> _loadAiTips() async {
+    if (_loadingTips) return;
+
+    setState(() {
+      _loadingTips = true;
+      _tipsError = null;
+    });
+
+    try {
+      final health = context.read<HealthData>();
+
+      final tips = await _ai.generateHealthTips(
+        weight: health.weight,
+        heartRate: health.heartRate,
+        waterIntake: health.waterIntake,
+        sleepHours: health.sleepHours,
+        heightCm: health.heightCm,
+        calorieIntake: health.calorieIntake,
+        bmi: health.bmi == 0 ? "0" : health.bmi.toStringAsFixed(1),
+      );
+
+      if (!mounted) return;
+      setState(() => _aiTips = tips);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _tipsError = e.toString());
+    } finally {
+      if (!mounted) return;
+      setState(() => _loadingTips = false);
     }
   }
 
-
-  //functie om tips te genereren op basis van waardes
-  String getWeightTip(double kg) {
-    if (kg < 60) {
-      return "You may want to eat a bit more to support a healthy weight.";
-    }
-    if (kg <= 80) {
-      return "Your weight is within a healthy range. Keep up the good work!";
-    }
-    return "You may want to slightly reduce your food intake to improve your health.";
-  }
-
-  //functie om tips te genereren op basis van waardes
-  String getWaterTip(double liters) {
-    if (liters < 1) {
-      return "You could benefit from drinking a bit more water today.";
-    }
-    if (liters <= 3) return "You are well hydrated. Great job!";
-    return "You may be drinking a bit too much water. Try to keep it balanced.";
-  }
-
-  //functie om tips te genereren op basis van waardes
-  String getSleepTip(double hours) {
-    if (hours < 6) {
-      return "You didn't get enough sleep. Try to rest more tonight.";
-    }
-    if (hours <= 9) return "You had a healthy amount of sleep. Well done!";
-    return "You may have slept a bit too much. Keeping a regular sleep schedule can help.";
-  }
-
-  //functie om tips te maken op basis van waardes
-  String getHeartRateTip(int bpm) {
-    if (bpm < 60) {
-      return "Your heart rate is quite low. If you feel dizzy or tired, consider taking it easy.";
-    }
-    if (bpm <= 110) {
-      return "Your heart rate looks normal. Keep it up!";
-
-    }
-    return "Your heart rate is a bit high. Try to rest and take a few deep breaths.";
-  }
-
-  //-----------------BUILD METHOD------------------//
   @override
   Widget build(BuildContext context) {
-    final currentWeight = context.watch<HealthData>().weight;
-    final currentHeartRate = context.watch<HealthData>().heartRate;
-    final currentWater = context.watch<HealthData>().waterIntake;
-    final currentSleep = context.watch<HealthData>().sleepHours;
-    //final health = context.watch<HealthData>();
+    final health = context.watch<HealthData>();
 
-    // final currentWeight = health.weight;
-    // final currentWater = health.waterIntake;
-    // final currentSleep = health.sleepHours;
+    final currentWeight = health.weight;
+    final currentHeartRate = health.heartRate;
+    final currentWater = health.waterIntake;
+    final currentSleep = health.sleepHours;
 
-    //final weightTip = getWeightTip(currentWeight);
-    // final waterTip = getWaterTip(currentWater);
-    // final sleepTip = getSleepTip(currentSleep);
-
-    //final weightTip = getWeightTip(weightKg);
-    final weightTip = getWeightTip(double.tryParse(currentWeight) ?? 0);
-    final heartTip = getHeartRateTip(int.tryParse(currentHeartRate) ?? 0);
-    final waterTip = getWaterTip(double.tryParse(currentWater) ?? 0);
-    final sleepTip = getSleepTip(double.tryParse(currentSleep) ?? 0);
-
-    // final waterTip = getWaterTip(waterL);
-    // final sleepTip = getSleepTip(sleepHours);
-
-    //-----------------UI BUILDEN------------------//
     return Scaffold(
+      backgroundColor: kBg,
+      appBar: AppBar(
+        backgroundColor: kBg,
+        elevation: 0,
+        title: const Text(
+          'Overview',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
+      ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Health Details',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'Detailed summary of your health information',
-                style: TextStyle(color: Colors.black),
-              ),
-
-              const SizedBox(height: 18),
-
-              Row(
-                children: [
-                  Expanded(
-                    child: MetricCard(
-                      title: 'Heart rate',
-                      value: '$currentHeartRate BPM',
-                      color: const Color(0xFFE53935),
-                      textColor: Colors.white,
-                    ),
-                  ),
-
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: MetricCard(
-                      title: 'Weight',
-                      value: '$currentWeight kg',
-                      color: Color(0xFFD6A437),
-                      textColor: Colors.black,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: InkWell(
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: () => _editWaterIntake(context, currentWater),
-                      child: MetricCard(
-                        title: 'Water intake',
-                        value: '$currentWater L',
-                        //value: '${waterL.toStringAsFixed(1)}L',
-                        color: const Color(0xFF3B5BDB),
-                        textColor: Colors.white,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: InkWell (
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: () => _editSleepHours(context, currentSleep),
-                      child: MetricCard(
-                        title: 'Sleep',
-                        value: '$currentSleep h',
-                        //value: '${sleepHours.toStringAsFixed(1)}/8h',
-                        color: const Color(0xFF8E24AA),
-                        textColor: Colors.white,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 16),
-
-              const SizedBox(height: 14),
-
-              const SizedBox(height: 18),
-
-              // tips op basis van je waardes
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF2F2F2),
-                  borderRadius: BorderRadius.circular(16),
+        child: RefreshIndicator(
+          onRefresh: _loadAiTips,
+          color: kPrimary,
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Health Details',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                const SizedBox(height: 4),
+                const Text(
+                  'Detailed summary of your health information',
+                  style: TextStyle(color: Color(0xFF64748B)),
+                ),
+                const SizedBox(height: 18),
+
+                //HIER ZIJN DE KAARTEN DIE DE GEGEVENS TONEN
+                Row(
+                  children: [
+                    Expanded(
+                      child: MetricCard(
+                        title: 'Heart rate',
+                        value: '$currentHeartRate bpm',
+                        icon: Icons.favorite,
+                        accent: const Color(0xFFEF4444),
+                        showEditIcon: false,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: MetricCard(
+                        title: 'Weight',
+                        value: '$currentWeight kg',
+                        icon: Icons.monitor_weight,
+                        accent: const Color(0xFFF59E0B),
+                        showEditIcon: false,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () => _editWaterIntake(context, currentWater),
+                        child: MetricCard(
+                          title: 'Water intake',
+                          value: '$currentWater L',
+                          icon: Icons.water_drop,
+                          accent: const Color(0xFF3B82F6),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () => _editSleepHours(context, currentSleep),
+                        child: MetricCard(
+                          title: 'Sleep',
+                          value: '$currentSleep h',
+                          icon: Icons.nights_stay,
+                          accent: const Color(0xFF8B5CF6),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 18),
+
+                Row(
                   children: [
                     const Text(
-                      'Health Tips',
+                      'Health Tips (AI)',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    const SizedBox(height: 10),
-
-                    TipTile(title: 'Heart rate', subtitle: heartTip),
-                    const SizedBox(height: 10),
-
-                    TipTile(title: 'Weight', subtitle: weightTip),
-                    const SizedBox(height: 10),
-
-                    TipTile(title: 'Water', subtitle: waterTip),
-                    const SizedBox(height: 10),
-
-                    TipTile(title: 'Sleep', subtitle: sleepTip),
-                    const SizedBox(height: 10),
-
-                    
+                    const SizedBox(width: 8),
+                    if (_loadingTips)
+                      const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    const Spacer(),
+                    TextButton.icon(
+                      onPressed: _loadingTips ? null : _loadAiTips,
+                      icon: const Icon(
+                        Icons.refresh,
+                        size: 18,
+                        color: kPrimary,
+                      ),
+                      label: const Text(
+                        'Refresh',
+                        style: TextStyle(color: kPrimary),
+                      ),
+                    ),
                   ],
                 ),
-              ),
-            ],
+
+                if (_tipsError != null) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF1F2),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFFFECACA)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.error_outline,
+                          color: Color(0xFFEF4444),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            _tipsError!,
+                            style: const TextStyle(color: Color(0xFFEF4444)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+
+                const SizedBox(height: 10),
+
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: Colors.black.withOpacity(0.06)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.04),
+                        blurRadius: 14,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: _aiTips == null
+                      ? const TipTile(
+                          title: 'AI tips',
+                          subtitle:
+                              'Fill in your health values to generate tips.',
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            TipTile(
+                              title: 'Heart rate',
+                              subtitle: _aiTips!.heart,
+                            ),
+                            const SizedBox(height: 10),
+                            TipTile(title: 'Weight', subtitle: _aiTips!.weight),
+                            const SizedBox(height: 10),
+                            TipTile(title: 'Water', subtitle: _aiTips!.water),
+                            const SizedBox(height: 10),
+                            TipTile(title: 'Sleep', subtitle: _aiTips!.sleep),
+                            const SizedBox(height: 10),
+                            TipTile(title: 'BMI', subtitle: _aiTips!.bmi),
+                            const SizedBox(height: 10),
+                            TipTile(
+                              title: 'Calories',
+                              subtitle: _aiTips!.calorie,
+                            ),
+                          ],
+                        ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -283,46 +379,75 @@ class _OverviewPageState extends State<OverviewPage> {
   }
 }
 
-//de vakjes
-
+// ✅ Kaart widget voor metrics (Home-style)
 class MetricCard extends StatelessWidget {
   final String title;
   final String value;
-  final Color color;
-  final Color textColor;
+  final IconData icon;
+  final Color accent;
+
+  // ✅ nieuw
+  final bool showEditIcon;
 
   const MetricCard({
     super.key,
     required this.title,
     required this.value,
-    required this.color,
-    required this.textColor,
+    required this.icon,
+    required this.accent,
+    this.showEditIcon = true, // standaard
   });
 
-  // de opmaak van de vakjes
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 86,
+      constraints: const BoxConstraints(minHeight: 92),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: color,
+        color: Colors.white,
         borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.black.withOpacity(0.06)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 14,
+            offset: const Offset(0, 6),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: TextStyle(color: textColor, fontWeight: FontWeight.w700),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: accent.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(icon, color: accent, size: 22),
+              ),
+              const Spacer(),
+
+              // ✅ enkel tonen als je het wil
+              if (showEditIcon)
+                Icon(
+                  Icons.edit,
+                  size: 18,
+                  color: Colors.black.withOpacity(0.35),
+                ),
+            ],
           ),
-          const Spacer(),
-          Text(
-            value,
-            style: TextStyle(
-              color: textColor,
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
+          const SizedBox(height: 10),
+          Text(title, style: const TextStyle(color: Color(0xFF64748B))),
+          const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
             ),
           ),
         ],
@@ -331,7 +456,7 @@ class MetricCard extends StatelessWidget {
   }
 }
 
-//de tips lijsten
+// Widget voor individuele AI tip
 class TipTile extends StatelessWidget {
   final String title;
   final String subtitle;
@@ -343,15 +468,16 @@ class TipTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFE6E6E6),
+        color: const Color(0xFFF8FAFC),
         borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.black.withOpacity(0.06)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
-          Text(subtitle, style: const TextStyle(color: Colors.black)),
+          Text(subtitle, style: const TextStyle(color: Color(0xFF0F172A))),
         ],
       ),
     );

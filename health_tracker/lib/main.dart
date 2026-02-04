@@ -1,9 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'navigation/bottom_nav_bar.dart';
-import 'model/healthdata.dart'; // new file for shared weight
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
-void main() {
+import 'navigation/bottom_nav_bar.dart';
+import 'model/healthdata.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // ✅ .env laden
+  await dotenv.load(fileName: ".env");
+
   runApp(
     ChangeNotifierProvider(create: (_) => HealthData(), child: const MyApp()),
   );
